@@ -1,0 +1,28 @@
+[package]
+name = "glic-doctor"
+version = "0.1.0"
+description = "Diagnostics and safe local repair utility for Gemini in Chrome (GLIC)"
+authors = ["xhzha"]
+edition = "2021"
+
+[lib]
+name = "glic_doctor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zstd = "0.13"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+chrono = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
