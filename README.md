@@ -3,44 +3,57 @@
 **Diagnose & safely fix Chrome "Ask Gemini" (`Gemini in Chrome` / `GLIC`) regional lockouts on Windows.**
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-1b1a18)](#)
-[![Built With](https://img.shields.io/badge/Tauri%20v2-Rust%20%2B%20React-e2471d)](#)
+[![Release](https://img.shields.io/github/v/release/SayHISayHI/GlicDoctor?color=e2471d&label=Download)](https://github.com/SayHISayHI/GlicDoctor/releases/latest)
+[![Built With](https://img.shields.io/badge/Tauri%20v2-Rust%20%2B%20React-1b1a18)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-396e52)](#license)
 
-> 网页版 `gemini.google.com` 可以正常打开，但 Chrome 右上角的 **Ask Gemini / 问问 Gemini** 按钮不显示或点击提示 *"Gemini in Chrome isn't available"*？  
-> **GlicDoctor** 帮你定位卡在哪一层，并提供**自动快照备份、一键安全修复、随时回滚、脱敏诊断分享卡**。
+> 网页版 `gemini.google.com` 可以正常打开，但 Chrome 右上角的 **Ask Gemini / 问问 Gemini** 按钮消失或提示 *"Gemini in Chrome isn't available"*？  
+> **GlicDoctor** 帮你快速定位阻塞层级，并提供**自动快照备份、一键安全修复、随时回滚、脱敏诊断分享卡**。
 
 ---
 
-## Why Does "Ask Gemini" Fail Even With a Proxy?
+## Download (Windows 10 / 11 x64)
 
-Chrome's built-in Gemini assistant (internal codename `glic`) checks multiple layers beyond regular webpage proxying:
+- **Portable Executable**: [**Download `GlicDoctor-windows-x64.exe`**](https://github.com/SayHISayHI/GlicDoctor/releases/latest/download/GlicDoctor-windows-x64.exe) ([All Releases](https://github.com/SayHISayHI/GlicDoctor/releases))
+- Single portable binary (~13 MB), no installer required.
 
-1. **Proxy & Network Routing**: Browser-extension-only proxies often miss Chrome's native requests. GlicDoctor probes your system exit IP/country (`Cloudflare trace`), TUN/virtual adapters, Windows system proxy, Google `Variations X-Country`, and reachability to key Google domains.
-2. **Local Region Locks (`Local State` & `VariationsSeedV2`)**:
-   - `Local State` stores permanent country locks (`variations_permanent_consistency_country`, `variations_safe_seed_permanent_consistency_country`).
-   - On Chrome 155+, `VariationsSeedV2` / `VariationsSafeSeedV2` (Zstandard-compressed protobuf `StoredSeedInfo`) store `session_country_code` (field `6`) and `permanent_country_code` (field `7`), which can overwrite `Local State` on startup if locked to `cn`/`hk`.
-   - *(On Chrome 158+, historical session `cn` cache or `zh-CN` UI locale alone no longer blocks Ask Gemini once permanent eligibility is unlocked; GlicDoctor reflects this accurately and lets you optionally clean legacy `cn` cache.)*
-3. **Profile Eligibility & Google Account Region**: Per-profile `is_glic_eligible` in `Local State`, `glic.previously_not_allowed` in `Preferences`, Workspace `hosted_domain` restrictions, and server-side Google Account Terms/Pay country (`policies.google.com/terms`, `pay.google.com`).
-4. **Chrome Process State**: Chrome keeps running in the background/system tray even after closing windows, locking files and flushing stale state back to disk. GlicDoctor polls `chrome.exe` processes live and provides a guided background quit helper before patching or restoring.
+> **Windows SmartScreen 提示说明**：因为开源个人小工具未购买商业代码签名证书，Windows 首次运行可能会弹出 *"Windows 已保护你的电脑"*。点击 **「更多信息 (More info)」 → 「仍要运行 (Run anyway)」** 即可，或者你也可以直接拉取本仓库源码自行编译。  
+> **安全承诺**：GlicDoctor 启动仅执行**只读检测**；写入修复前会强制要求退出 Chrome 并自动生成完整时间戳快照。
+
+---
+
+## Screenshots
+
+| 4-Stage Precision Diagnostics | Sanitized Share Card (PNG & Markdown) |
+| --- | --- |
+| ![GlicDoctor Main UI](docs/screenshots/main-ui.png) | ![GlicDoctor Share Card](docs/screenshots/share-card.png) |
+
+---
+
+## Why Does Manual `Local State` Editing Still Fail?
+
+Many community guides only tell you to edit `Local State` or switch Chrome's language to `en-US`, which frequently fails or reverts on restart. Here is how Chrome (`glic`) actually checks regional eligibility across versions:
+
+| Layer / Check | What Community Guides Often Miss | What GlicDoctor Inspects & Fixes |
+| --- | --- | --- |
+| **`VariationsSeedV2` / `SafeSeedV2`** *(Chrome 155+)* | Zstd-compressed protobuf (`StoredSeedInfo`) storing `permanent_country_code` (field `7`). Chrome reads field `7` on startup and overwrites your manual `Local State` edit. | Parses & patches Zstd protobuf country fields in Rust **while preserving raw seed payload & cryptographic signature intact**. |
+| **`Local State` vs Session Cache** *(Chrome 158+)* | Changing `zh-CN` UI locale or chasing session `cn` cache when `is_glic_eligible` is already `true` causes false alarms. | Separates blocking permanent locks from advisory session cache (`Chrome 158+` won't false-fail when unlocked; optional `cn` cleanup available). |
+| **Background `chrome.exe` Tray Processes** | Closing the browser window leaves background Chrome processes running, silently overwriting edited config files. | Polls `chrome.exe` live, blocks unsafe writes while running, and offers a guided background quit helper. |
+| **Proxy Split-Routing (`X-Country`)** | Browser extensions miss native `clientservices.googleapis.com` requests, or the exit node is flagged `X-Country: CN` by Google. | Probes Cloudflare trace exit IP/country, TUN/Virtual adapters, system proxy, Google `X-Country`, and 4 key Google endpoints. |
+| **Profile & Account Region** | Enterprise `hosted_domain`, per-profile `glic.previously_not_allowed`, or Google Account Terms/Pay country set to CN/HK. | Audits every Chrome Profile's flags and links directly to `policies.google.com/terms` & `pay.google.com` verification. |
 
 ---
 
 ## Features
 
-- **4-Stage Precision Diagnostics (`中文 / EN`)**:
-  1. `01 Proxy & Network` — Exit country/IP, TUN adapter & system proxy detection, Google `X-Country`, and 4-endpoint latency bar
+- **4-Stage Diagnostics (`中文 / EN`)**:
+  1. `01 Proxy & Network` — System exit IP/country, TUN adapter & system proxy status, Google `X-Country`, and 4-endpoint latency strip
   2. `02 Local Region Locks` — Unified `Local State` + `VariationsSeedV2` inspection, optional legacy `cn` cache cleanup, and optional `en-US` UI toggle
-  3. `03 Profiles & Account` — Per-profile unlock & block state, language list, Workspace check, and direct account region verification links
-  4. `04 Chrome Process` — Live `chrome.exe` count, User Data directory, and guided post-fix restart/launch actions
-  - Expandable **Raw Technical Keys** panel on each stage for power users and bug reports.
-- **Safe One-Click Repair & Snapshot Rollback**:
-  - Refuses file writes while `chrome.exe` is running
-  - Automatically creates timestamped snapshots (`_glic_doctor_backup_YYYYMMDD_HHMMSS`) before every modification
-  - Rewrites `VariationsSeedV2` country metadata while preserving raw `seed` payload bytes and cryptographic signature intact
-  - Restore any snapshot in one click from the **Snapshots** dialog
-- **Sanitized Share Card**:
-  - Automatically masks Windows usernames, local paths, and exit IP addresses
-  - Exports a clean PNG diagnostic card or Markdown summary ready for V2EX, Linux.do, X/Twitter, or GitHub Issues
+  3. `03 Profiles & Account` — Per-profile unlock & block state, language list, Workspace check, and Google Account region links
+  4. `04 Chrome Process` — Live `chrome.exe` count, User Data directory, and post-fix restart/launch actions
+  - Expandable **Raw Keys** panel on each stage for power users and GitHub issues.
+- **Snapshot Rollback**: Automatically creates `_glic_doctor_backup_YYYYMMDD_HHMMSS` before every patch, with one-click restore in the **Snapshots** modal.
+- **Sanitized Share Card**: Masks Windows usernames, local paths, and exit IPs automatically when exporting PNG cards or Markdown reports for V2EX, Linux.do, X/Twitter, or GitHub Issues.
 
 ---
 
